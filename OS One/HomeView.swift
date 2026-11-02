@@ -19,6 +19,7 @@ struct HomeView: View {
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var camera = LiveCamera()
+    @State private var audioGeneration = UUID()
     @State private var assistantError: String?
 
     @State private var mute = false
@@ -270,11 +271,23 @@ struct HomeView: View {
                     deleteButtonTapped = false
                     updatePulseAnimation()
                 }
-                .onDisappear {
+                .onReceive(NotificationCenter.default.publisher(for: CarPlayConnection.willConnect)) { _ in
+                    audioGeneration = UUID()
                     camera.stop()
                     speechRecognizer.stopTranscribing()
                     speechSynthesizerManager.speechSynthesizer.stopSpeaking(at: .immediate)
+                    audioPlayer.audioPlayer?.stop()
                     setAudioSession(active: false)
+                }
+                .onDisappear {
+                    audioGeneration = UUID()
+                    audioPlayer.audioPlayer?.stop()
+                    camera.stop()
+                    if !CarPlayConnection.shared.isConnected {
+                        speechRecognizer.stopTranscribing()
+                        speechSynthesizerManager.speechSynthesizer.stopSpeaking(at: .immediate)
+                        setAudioSession(active: false)
+                    }
                     UIApplication.shared.isIdleTimerDisabled = false
                     saveButtonTapped = false
                     deleteButtonTapped = false
@@ -459,6 +472,7 @@ struct HomeView: View {
     }
 
     func startup() {
+        guard !CarPlayConnection.shared.isConnected else { return }
         visionEnabled = UserDefaults.standard.bool(forKey: "vision")
         searchEnabled = UserDefaults.standard.bool(forKey: "allowSearch")
         updateCamera()
@@ -541,26 +555,31 @@ struct HomeView: View {
     }
 
     func sayText(text: String) {
+        guard !CarPlayConnection.shared.isConnected else { return }
+        let token = audioGeneration
         if elevenLabs {
             useSystemSpeechHighlighting = false
             elevenLabsTextToSpeech(name: name, text: text) { result in
-                switch result {
-                case .success(let response):
-                    DispatchQueue.main.async {
-                        responseWordTimings = response.timings
-                        responsePlaybackTime = 0
-                        if text == responseText {
-                            lastResponseAudioData = response.audio
-                            lastResponseTimings = response.timings
-                            lastResponseText = text
+                DispatchQueue.main.async {
+                    guard token == audioGeneration, !CarPlayConnection.shared.isConnected else { return }
+                    switch result {
+                    case .success(let response):
+                        DispatchQueue.main.async {
+                            responseWordTimings = response.timings
+                            responsePlaybackTime = 0
+                            if text == responseText {
+                                lastResponseAudioData = response.audio
+                                lastResponseTimings = response.timings
+                                lastResponseText = text
+                            }
                         }
-                    }
-                    audioPlayer.playAudioFromData(data: response.audio)
-                case .failure(let error):
-                    currentState = "try again later"
-                    print("Eleven Labs API error: \(error.localizedDescription)")
-                    if let fileURL = Bundle.main.url(forResource: "sorry", withExtension: "mp3") {
-                        audioPlayer.playAudioFromFile(url: fileURL)
+                        audioPlayer.playAudioFromData(data: response.audio)
+                    case .failure(let error):
+                        currentState = "try again later"
+                        print("Eleven Labs API error: \(error.localizedDescription)")
+                        if let fileURL = Bundle.main.url(forResource: "sorry", withExtension: "mp3") {
+                            audioPlayer.playAudioFromFile(url: fileURL)
+                        }
                     }
                 }
             }
@@ -573,6 +592,7 @@ struct HomeView: View {
             Task { @MainActor in
                 do {
                     let data = try await GrokSpeechAPI.speech(text: text, voiceID: voiceID, apiKey: apiKey)
+                    guard token == audioGeneration, !CarPlayConnection.shared.isConnected else { return }
                     if text == responseText {
                         lastResponseAudioData = data
                         lastResponseTimings = []
@@ -580,6 +600,7 @@ struct HomeView: View {
                     }
                     audioPlayer.playAudioFromData(data: data)
                 } catch {
+                    guard token == audioGeneration, !CarPlayConnection.shared.isConnected else { return }
                     currentState = "try again later"
                     assistantError = error.localizedDescription
                     setAudioSession(active: false)
@@ -588,36 +609,39 @@ struct HomeView: View {
         } else if openAIVoice {
             useSystemSpeechHighlighting = false
             openAItextToSpeechAPI(name: UserDefaults.standard.string(forKey: "openAIVoiceID") ?? "nova", text: text) { result in
-                switch result {
-                case .success(let data):
-                    DispatchQueue.main.async {
-                        responseWordTimings = []
-                        responsePlaybackTime = 0
-                        if text == responseText {
-                            lastResponseAudioData = data
-                            lastResponseTimings = []
-                            lastResponseText = text
-                        }
-                    }
-                    audioPlayer.playAudioFromData(data: data)
-                    openAITranscribeAudioForWordTimings(data: data) { timingResult in
-                        switch timingResult {
-                        case .success(let timings):
-                            DispatchQueue.main.async {
-                                responseWordTimings = timings
-                                if text == responseText {
-                                    lastResponseTimings = timings
-                                }
+                DispatchQueue.main.async {
+                    guard token == audioGeneration, !CarPlayConnection.shared.isConnected else { return }
+                    switch result {
+                    case .success(let data):
+                        DispatchQueue.main.async {
+                            responseWordTimings = []
+                            responsePlaybackTime = 0
+                            if text == responseText {
+                                lastResponseAudioData = data
+                                lastResponseTimings = []
+                                lastResponseText = text
                             }
-                        case .failure(let error):
-                            print("OpenAI transcription timing error: \(error.localizedDescription)")
                         }
-                    }
-                case .failure(let error):
-                    currentState = "try again later"
-                    print("OpenAI voice API error: \(error.localizedDescription)")
-                    if let fileURL = Bundle.main.url(forResource: "sorry", withExtension: "mp3") {
-                        audioPlayer.playAudioFromFile(url: fileURL)
+                        audioPlayer.playAudioFromData(data: data)
+                        openAITranscribeAudioForWordTimings(data: data) { timingResult in
+                            switch timingResult {
+                            case .success(let timings):
+                                DispatchQueue.main.async {
+                                    responseWordTimings = timings
+                                    if text == responseText {
+                                        lastResponseTimings = timings
+                                    }
+                                }
+                            case .failure(let error):
+                                print("OpenAI transcription timing error: \(error.localizedDescription)")
+                            }
+                        }
+                    case .failure(let error):
+                        currentState = "try again later"
+                        print("OpenAI voice API error: \(error.localizedDescription)")
+                        if let fileURL = Bundle.main.url(forResource: "sorry", withExtension: "mp3") {
+                            audioPlayer.playAudioFromFile(url: fileURL)
+                        }
                     }
                 }
             }
@@ -631,7 +655,7 @@ struct HomeView: View {
                 lastResponseText = text
             }
             speechSynthesizerManager.currentSpeechText = text
-            let speechUtterance = AVSpeechUtterance(string: text)
+            let speechUtterance = AVSpeechUtterance(string: sanitizeForSpeech(text))
             speechUtterance.voice = AVSpeechSynthesisVoice(language: nil)
             speechUtterance.rate = AVSpeechUtteranceDefaultSpeechRate
 
@@ -657,7 +681,7 @@ struct HomeView: View {
             useSystemSpeechHighlighting = true
             responseWordTimings = []
             speechSynthesizerManager.currentSpeechText = lastResponseText
-            let speechUtterance = AVSpeechUtterance(string: lastResponseText)
+            let speechUtterance = AVSpeechUtterance(string: sanitizeForSpeech(lastResponseText))
             speechUtterance.voice = AVSpeechSynthesisVoice(language: nil)
             speechUtterance.rate = AVSpeechUtteranceDefaultSpeechRate
             speechSynthesizerManager.speechSynthesizer.speak(speechUtterance)
@@ -666,6 +690,7 @@ struct HomeView: View {
     }
 
     private var speechSubmissionBlockReason: String? {
+        if CarPlayConnection.shared.isConnected { return "CarPlay owns the microphone" }
         if !sendButtonEnabled { return "a response is already in progress" }
         if mute { return "microphone is muted" }
         if showingSettingsSheet { return "settings is open" }
@@ -724,8 +749,10 @@ struct HomeView: View {
         let base64String = currentImage.map { encodeToBase64(image: $0) } ?? ""
         chatHistory.addMessage(messageText, from: .user, with: base64String)
         let useGateway = AssistantProvider.current == .gateway
+        let token = audioGeneration
         let completionHandler: (Result<String, Error>) -> Void = { result in
             DispatchQueue.main.async {
+                guard token == audioGeneration, !CarPlayConnection.shared.isConnected else { return }
                 switch result {
                 case .success(let content):
                     responseText = content
@@ -1058,9 +1085,10 @@ class SpeechSynthesizerManager: NSObject, AVSpeechSynthesizerDelegate, Observabl
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         print("Finished speaking")
-        setAudioSession(active: false)
-
-        playbackFinished = true
+        DispatchQueue.main.async {
+            if !CarPlayConnection.shared.isConnected { setAudioSession(active: false) }
+            self.playbackFinished = true
+        }
     }
 
     private func wordIndex(for range: NSRange, in text: String) -> Int {
@@ -1080,6 +1108,7 @@ class AudioPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     func playAudioFromData(data: Data) {
         DispatchQueue.main.async {
+            guard !CarPlayConnection.shared.isConnected else { return }
             do {
                 self.audioPlayer = try AVAudioPlayer(data: data)
                 self.audioPlayer?.delegate = self
@@ -1097,6 +1126,7 @@ class AudioPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     func playAudioFromFile(url: URL) {
         DispatchQueue.main.async {
+            guard !CarPlayConnection.shared.isConnected else { return }
             do {
                 self.audioPlayer = try AVAudioPlayer(contentsOf: url)
                 self.audioPlayer?.delegate = self

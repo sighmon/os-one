@@ -186,17 +186,56 @@ func sanitizeForSpeech(_ text: String) -> String {
         )
     }
 
-    // Convert markdown links to just their human-readable label.
-    cleaned = cleaned.replacingOccurrences(
-        of: #"\[([^\]]+)\]\((https?://[^\s)]+)\)\)+"#,
-        with: "$1",
-        options: .regularExpression
-    )
-    cleaned = cleaned.replacingOccurrences(
-        of: #"\[([^\]]+)\]\((https?://[^\s)]+)\)"#,
-        with: "$1",
-        options: .regularExpression
-    )
+    // Resolve reference-style links before discarding their URL definitions.
+    let referencePattern = #"(?m)^ {0,3}\[([^\]\n]+)\]:[^\n]*(?:\n|$)"#
+    if let regex = try? NSRegularExpression(pattern: referencePattern) {
+        let source = cleaned as NSString
+        for match in regex.matches(in: cleaned, range: NSRange(location: 0, length: source.length)) {
+            let label = NSRegularExpression.escapedPattern(for: source.substring(with: match.range(at: 1)))
+            cleaned = cleaned.replacingOccurrences(of: #"!?\[([^\]\n]+)\]\["# + label + #"\]"#, with: "$1", options: [.regularExpression, .caseInsensitive])
+            cleaned = cleaned.replacingOccurrences(of: #"!?\[("# + label + #")\](?:\[\])?(?![(:])"#, with: "$1", options: [.regularExpression, .caseInsensitive])
+        }
+        cleaned = cleaned.replacingOccurrences(of: referencePattern, with: "", options: .regularExpression)
+    }
+
+    // Read table cells with pauses, without speaking pipes or alignment markers.
+    var lines = cleaned.components(separatedBy: "\n")
+    let divider = #"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$"#
+    for index in lines.indices where lines[index].range(of: divider, options: .regularExpression) != nil {
+        lines[index] = ""
+        var row = max(0, index - 1)
+        while row < lines.count, row == index || lines[row].contains("|") {
+            if row != index {
+                lines[row] = lines[row].split(separator: "|", omittingEmptySubsequences: true)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
+            }
+            row += 1
+        }
+    }
+    cleaned = lines.joined(separator: "\n")
+
+    // Remove block syntax while retaining paragraph boundaries and code contents.
+    let blockPatterns = [
+        #"(?m)^ {0,3}(?:`{3,}|~{3,})[^\n]*$"#, // fenced code delimiters/language
+        #"(?m)^ {0,3}(?:[-*_][ \t]*){3,}$"#,   // horizontal rules
+        #"(?m)^ {0,3}(?:=+|-+)[ \t]*$"#,       // setext heading underlines
+        #"(?m)^ {0,3}#{1,6}[ \t]+"#,           // ATX headings
+        #"(?m)[ \t]+#+[ \t]*$"#,             // optional closing heading marks
+        #"(?m)^ {0,3}(?:>[ \t]*)+"#,           // block quotes
+        #"(?m)^[ \t]*(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?"# // lists/tasks
+    ]
+    for pattern in blockPatterns {
+        cleaned = cleaned.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+    }
+
+    // Foundation handles emphasis, inline code, strike-through, escapes, images,
+    // and link labels (including nested parentheses in their destinations).
+    if let markdown = try? AttributedString(
+        markdown: cleaned,
+        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+    ) {
+        cleaned = String(markdown.characters)
+    }
 
     // Remove any remaining bare URLs.
     cleaned = cleaned.replacingOccurrences(
@@ -880,7 +919,7 @@ func openAItextToSpeechAPI(name: String, text: String, completion: @escaping (Re
 
     let body: [String: Any] = [
         "model": "gpt-4o-mini-tts",
-        "input": text,
+        "input": sanitizeForSpeech(text),
         "voice": name
     ]
 

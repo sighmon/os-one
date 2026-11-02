@@ -9,6 +9,7 @@ import Foundation
 import AVFoundation
 
 func elevenLabsTextToSpeech(name: String, text: String, completion: @escaping (Result<(audio: Data, timings: [WordTiming]), Error>) -> Void) {
+    let text = sanitizeForSpeech(text)
     let elevenLabsApiKey = UserDefaults.standard.string(forKey: "elevenLabsApiKey") ?? ""
     let overrideVoiceID = UserDefaults.standard.string(forKey: "overrideVoiceID") ?? ""
 
@@ -523,7 +524,7 @@ enum GrokSpeechAPI {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "text": text, "voice_id": voiceID, "language": "auto",
+            "text": sanitizeForSpeech(text), "voice_id": voiceID, "language": "auto",
             "output_format": ["codec": "mp3"]
         ])
         return request

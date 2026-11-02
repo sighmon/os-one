@@ -9,21 +9,26 @@ import SwiftUI
 
 @main
 struct OS_OneApp: App {
+    @StateObject private var carPlay = CarPlayConnection.shared
     let persistenceController = PersistenceController.shared
 
     var body: some Scene {
         WindowGroup {
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--settings-preview") {
-                SettingsView()
+            if carPlay.isConnected {
+                CarPlayPhoneView()
             } else {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--settings-preview") {
+                    SettingsView()
+                } else {
+                    HomeView()
+                        .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                }
+                #else
                 HomeView()
                     .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                #endif
             }
-            #else
-            HomeView()
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
-            #endif
         }
     }
 }

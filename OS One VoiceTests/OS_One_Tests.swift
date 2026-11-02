@@ -6,9 +6,45 @@
 //
 
 import XCTest
+import CarPlay
 @testable import OS_One
 
 final class OS_One_Tests: XCTestCase {
+
+    func testCarPlaySceneIsRegisteredInBuiltApp() throws {
+        let manifest = try XCTUnwrap(Bundle.main.infoDictionary?["UIApplicationSceneManifest"] as? [String: Any])
+        let configurations = try XCTUnwrap(manifest["UISceneConfigurations"] as? [String: Any])
+        let carPlay = try XCTUnwrap(configurations["CPTemplateApplicationSceneSessionRoleApplication"] as? [[String: Any]])
+        let scene = try XCTUnwrap(carPlay.first)
+        XCTAssertEqual(scene["UISceneClassName"] as? String, "CPTemplateApplicationScene")
+        let delegate = try XCTUnwrap(scene["UISceneDelegateClassName"] as? String)
+        XCTAssertNotNil(NSClassFromString(delegate))
+        XCTAssertTrue((Bundle.main.infoDictionary?["UIBackgroundModes"] as? [String])?.contains("audio") == true)
+    }
+
+    @MainActor
+    func testCarPlayDelegateImplementsConnectionLifecycle() {
+        let delegate = CarPlaySceneDelegate()
+        XCTAssertTrue(delegate.responds(to: #selector(CPTemplateApplicationSceneDelegate.templateApplicationScene(_:didConnect:))))
+        XCTAssertTrue(delegate.responds(to: #selector(CPTemplateApplicationSceneDelegate.templateApplicationScene(_:didDisconnectInterfaceController:))))
+    }
+
+    func testSpeechSanitizerRemovesMarkdownAndPreservesWords() {
+        let examples: [(String, String)] = [
+            ("# Hello **world**\n\n- *One*\n- ~~Two~~ and `code`", "Hello world\n\nOne\nTwo and code"),
+            ("[Apple](https://apple.com/path_(one)) and ![a cat](https://example.com/cat.png)", "Apple and a cat"),
+            ("```swift\nlet count = 2\n```", "let count = 2"),
+            ("> Quote\n1. First\n- [x] Done", "Quote\nFirst\nDone"),
+            ("Title\n=====\n\n---\n\nText", "Title\n\nText"),
+            ("See [Apple][site].\n\n[site]: https://apple.com", "See Apple."),
+            ("| Name | Value |\n| --- | ---: |\n| Apples | **2** |", "Name, Value\n\nApples, 2"),
+            ("Fact [[1]](https://example.com). More [2].", "Fact. More."),
+            ("Keep snake_case, 2 * 3, and C#.", "Keep snake_case, 2 * 3, and C#.")
+        ]
+        for (markdown, expected) in examples {
+            XCTAssertEqual(sanitizeForSpeech(markdown), expected)
+        }
+    }
 
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.
@@ -202,7 +238,7 @@ final class OS_One_Tests: XCTestCase {
     }
 
     func testGrokSpeechUsesSelectedVoiceAndRejectsJSONAudio() async throws {
-        let request = try GrokSpeechAPI.speechRequest(text: "Hello", voiceID: "ara", apiKey: "test-key")
+        let request = try GrokSpeechAPI.speechRequest(text: "**Hello**", voiceID: "ara", apiKey: "test-key")
         XCTAssertEqual(request.url?.absoluteString, "https://api.x.ai/v1/tts")
         XCTAssertEqual(request.httpMethod, "POST")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
