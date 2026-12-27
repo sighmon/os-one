@@ -34,6 +34,8 @@ final class OS_One_Tests: XCTestCase {
             ("# Hello **world**\n\n- *One*\n- ~~Two~~ and `code`", "Hello world\n\nOne\nTwo and code"),
             ("[Apple](https://apple.com/path_(one)) and ![a cat](https://example.com/cat.png)", "Apple and a cat"),
             ("```swift\nlet count = 2\n```", "let count = 2"),
+            ("**Before**\n```python\n# Calculate total\n    - 5\n```\n*After*", "Before\n# Calculate total\n    - 5\nAfter"),
+            ("~~~\n**literal** [2]\n~~~", "**literal** [2]"),
             ("> Quote\n1. First\n- [x] Done", "Quote\nFirst\nDone"),
             ("Title\n=====\n\n---\n\nText", "Title\n\nText"),
             ("See [Apple][site].\n\n[site]: https://apple.com", "See Apple."),

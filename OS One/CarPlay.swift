@@ -16,12 +16,15 @@ final class CarPlayConnection: ObservableObject {
 final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplicationSceneDelegate, CPInterfaceControllerDelegate {
     private var controller: CPInterfaceController?
     private let conversation = CarPlayConversation()
+    private var launchID = UUID()
     private var voiceTemplate: CPVoiceControlTemplate?
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
         guard #available(iOS 26.4, *) else { return }
         NotificationCenter.default.post(name: CarPlayConnection.willConnect, object: nil)
         CarPlayConnection.shared.isConnected = true
+        launchID = UUID()
+        let launch = launchID
         controller = interfaceController
         interfaceController.delegate = self
         let start = CPListItem(text: "Talk to OS One", detailText: nil, image: UIImage(systemName: "mic.fill"))
@@ -31,7 +34,7 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
         }
         let root = CPListTemplate(title: "OS One", sections: [CPListSection(items: [start])])
         interfaceController.setRootTemplate(root, animated: false) { [weak self] success, _ in
-            guard success else { return }
+            guard success, self?.launchID == launch else { return }
             self?.startConversation()
         }
     }
@@ -69,14 +72,14 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
     }
 
     func templateWillDisappear(_ aTemplate: CPTemplate, animated: Bool) {
-        if aTemplate === voiceTemplate { conversation.stop() }
-    }
-
-    func templateDidDisappear(_ aTemplate: CPTemplate, animated: Bool) {
-        if aTemplate === voiceTemplate { voiceTemplate = nil }
+        if aTemplate === voiceTemplate {
+            voiceTemplate = nil
+            conversation.stop()
+        }
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
+        launchID = UUID()
         conversation.stop()
         // Leaving the app never silently reopens the microphone on return.
         voiceTemplate = nil
@@ -84,6 +87,7 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        launchID = UUID()
         conversation.stop()
         controller = nil
         voiceTemplate = nil

@@ -59,7 +59,7 @@ struct HomeView: View {
 
     @StateObject private var speechSynthesizerManager = SpeechSynthesizerManager()
     @StateObject private var audioPlayer = AudioPlayer()
-    @StateObject private var chatHistory = ChatHistory()
+    @ObservedObject var chatHistory: ChatHistory
     @StateObject private var locationManager = LocationManager()
 
     @State private var pulseAmount: CGFloat = 1.0
@@ -1057,7 +1057,7 @@ struct ScrollingAttributedTextView: UIViewRepresentable {
 
 struct HomeView_Previews: PreviewProvider {
     static var previews: some View {
-        HomeView()
+        HomeView(chatHistory: ChatHistory())
             .environment(\.managedObjectContext, PersistenceController.preview.container.viewContext)
     }
 }
