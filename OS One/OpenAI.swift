@@ -170,7 +170,19 @@ func buildResponsesInput(from messages: [[String: Any]]) -> [[String: Any]] {
 }
 
 func sanitizeForSpeech(_ text: String) -> String {
+    // Keep code opaque until all Markdown and whitespace processing is complete.
     var cleaned = text
+    var blocks: [(String, String)] = []
+    let fence = #"(?m)^ {0,3}(`{3,}|~{3,})[^\r\n]*\r?\n([\s\S]*?)(?:^ {0,3}\1[ \t]*\r?$|\z)"#
+    if let regex = try? NSRegularExpression(pattern: fence) {
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            let token = UUID().uuidString
+            var code = (text as NSString).substring(with: match.range(at: 2))
+            if code.last?.isNewline == true { code.removeLast() }
+            blocks.append((token, code))
+            cleaned = (cleaned as NSString).replacingCharacters(in: match.range, with: token)
+        }
+    }
     let patterns = [
         #"(?i)\[\[\d+\]\]\([^)]+\)"#,   // [[1]](url)
         #"(?i)\[\d+\]\([^)]+\)"#,       // [1](url)
@@ -186,17 +198,55 @@ func sanitizeForSpeech(_ text: String) -> String {
         )
     }
 
-    // Convert markdown links to just their human-readable label.
-    cleaned = cleaned.replacingOccurrences(
-        of: #"\[([^\]]+)\]\((https?://[^\s)]+)\)\)+"#,
-        with: "$1",
-        options: .regularExpression
-    )
-    cleaned = cleaned.replacingOccurrences(
-        of: #"\[([^\]]+)\]\((https?://[^\s)]+)\)"#,
-        with: "$1",
-        options: .regularExpression
-    )
+    // Resolve reference-style links before discarding their URL definitions.
+    let referencePattern = #"(?m)^ {0,3}\[([^\]\n]+)\]:[^\n]*(?:\n|$)"#
+    if let regex = try? NSRegularExpression(pattern: referencePattern) {
+        let source = cleaned as NSString
+        for match in regex.matches(in: cleaned, range: NSRange(location: 0, length: source.length)) {
+            let label = NSRegularExpression.escapedPattern(for: source.substring(with: match.range(at: 1)))
+            cleaned = cleaned.replacingOccurrences(of: #"!?\[([^\]\n]+)\]\["# + label + #"\]"#, with: "$1", options: [.regularExpression, .caseInsensitive])
+            cleaned = cleaned.replacingOccurrences(of: #"!?\[("# + label + #")\](?:\[\])?(?![(:])"#, with: "$1", options: [.regularExpression, .caseInsensitive])
+        }
+        cleaned = cleaned.replacingOccurrences(of: referencePattern, with: "", options: .regularExpression)
+    }
+
+    // Read table cells with pauses, without speaking pipes or alignment markers.
+    var lines = cleaned.components(separatedBy: "\n")
+    let divider = #"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$"#
+    for index in lines.indices where lines[index].range(of: divider, options: .regularExpression) != nil {
+        lines[index] = ""
+        var row = max(0, index - 1)
+        while row < lines.count, row == index || lines[row].contains("|") {
+            if row != index {
+                lines[row] = lines[row].split(separator: "|", omittingEmptySubsequences: true)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
+            }
+            row += 1
+        }
+    }
+    cleaned = lines.joined(separator: "\n")
+
+    // Remove block syntax while retaining paragraph boundaries and code contents.
+    let blockPatterns = [
+        #"(?m)^ {0,3}(?:[-*_][ \t]*){3,}$"#,   // horizontal rules
+        #"(?m)^ {0,3}(?:=+|-+)[ \t]*$"#,       // setext heading underlines
+        #"(?m)^ {0,3}#{1,6}[ \t]+"#,           // ATX headings
+        #"(?m)[ \t]+#+[ \t]*$"#,             // optional closing heading marks
+        #"(?m)^ {0,3}(?:>[ \t]*)+"#,           // block quotes
+        #"(?m)^[ \t]*(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?"# // lists/tasks
+    ]
+    for pattern in blockPatterns {
+        cleaned = cleaned.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+    }
+
+    // Foundation handles emphasis, inline code, strike-through, escapes, images,
+    // and link labels (including nested parentheses in their destinations).
+    if let markdown = try? AttributedString(
+        markdown: cleaned,
+        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+    ) {
+        cleaned = String(markdown.characters)
+    }
 
     // Remove any remaining bare URLs.
     cleaned = cleaned.replacingOccurrences(
@@ -209,7 +259,11 @@ func sanitizeForSpeech(_ text: String) -> String {
     cleaned = cleaned.replacingOccurrences(of: #" +([,.;:!?])"#, with: "$1", options: .regularExpression)
     cleaned = cleaned.replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression)
     cleaned = cleaned.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
-    return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+    cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+    for (token, code) in blocks {
+        cleaned = cleaned.replacingOccurrences(of: token, with: code)
+    }
+    return cleaned
 }
 
 func chatCompletionAPI(name: String, messageHistory: [ChatMessage], lastLocation: CLLocation?, completion: @escaping (Result<String, Error>) -> Void) {
@@ -364,9 +418,9 @@ func chatCompletionAPI(name: String, messageHistory: [ChatMessage], lastLocation
     if messageHistory.count > 0 {
         for item in messageHistory {
             var content = item.message
-            if content == messageHistory.last?.message && allowLocation {
+            if content == messageHistory.last?.message && allowLocation, let lastLocation {
                 let dateTime = Date().description(with: .current)
-                content = "\(content). Latitude: \(lastLocation?.coordinate.latitude ?? 0), longitude: \(lastLocation?.coordinate.longitude ?? 0), timestamp: \(dateTime)"
+                content = "\(content). Latitude: \(lastLocation.coordinate.latitude), longitude: \(lastLocation.coordinate.longitude), timestamp: \(dateTime)"
             }
             if vision {
                 var messageContent: [[String: Any]] = [
@@ -583,11 +637,10 @@ func chatCompletionAPI(name: String, messageHistory: [ChatMessage], lastLocation
                 }
 
                 if let content = choice.message.content {
-                    let cleanedContent = sanitizeForSpeech(content)
-                    print("ChatGPT Response: \(cleanedContent)")
+                    print("ChatGPT Response: \(content)")
                     let tokens = String(responseObject.usage.total_tokens)
                     print("OpenAI \(body["model"] ?? model) Tokens: \(tokens)")
-                    completion(.success(cleanedContent))
+                    completion(.success(content))
                 } else if let refusal = choice.message.refusal {
                     print("OpenAI Refusal: \(refusal)")
                     completion(.failure(NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: refusal])))
@@ -740,9 +793,8 @@ func chatCompletionAPI(name: String, messageHistory: [ChatMessage], lastLocation
                let totalTokens = usage["total_tokens"] {
                 print("OpenAI \(selectedModel) Tokens: \(totalTokens)")
             }
-            let cleanedFinalContent = sanitizeForSpeech(finalContent)
-            print("ChatGPT Response: \(cleanedFinalContent)")
-            completion(.success(cleanedFinalContent))
+            print("ChatGPT Response: \(finalContent)")
+            completion(.success(finalContent))
         }
         task.resume()
     }
@@ -880,7 +932,7 @@ func openAItextToSpeechAPI(name: String, text: String, completion: @escaping (Re
 
     let body: [String: Any] = [
         "model": "gpt-4o-mini-tts",
-        "input": text,
+        "input": sanitizeForSpeech(text),
         "voice": name
     ]
 
@@ -1103,7 +1155,7 @@ func appleChatCompletion(messages: [[String: Any]], completion: @escaping (Resul
                 return nil
             }.joined(separator: "\n")
             let response = try await session.respond(to: text)
-            completion(.success(sanitizeForSpeech(response.content)))
+            completion(.success(response.content))
         } catch {
             completion(.failure(error))
         }

@@ -29,6 +29,7 @@
 		05C3FFF829E8C8AB00B33D0F /* DoubleHelixView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C3FFF729E8C8AB00B33D0F /* DoubleHelixView.swift */; };
 		05F0AE3D29DEE1DD00E68AC6 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F0AE3C29DEE1DD00E68AC6 /* ConversationView.swift */; };
 		06A1B2C3D4E5F67890123457 /* GatewayChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06A1B2C3D4E5F67890123456 /* GatewayChat.swift */; };
+		CAA100000000000000000002 /* CarPlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAA100000000000000000001 /* CarPlay.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -77,6 +78,7 @@
 		05C3FFF729E8C8AB00B33D0F /* DoubleHelixView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubleHelixView.swift; sourceTree = "<group>"; };
 		05F0AE3C29DEE1DD00E68AC6 /* ConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationView.swift; sourceTree = "<group>"; };
 		06A1B2C3D4E5F67890123456 /* GatewayChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayChat.swift; sourceTree = "<group>"; };
+		CAA100000000000000000001 /* CarPlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlay.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -134,6 +136,7 @@
 				05496C5F29D956D20080C503 /* ContentView.swift */,
 				05F0AE3C29DEE1DD00E68AC6 /* ConversationView.swift */,
 				05496C8D29D958550080C503 /* HomeView.swift */,
+				CAA100000000000000000001 /* CarPlay.swift */,
 				05B8BB262F25AB8A00C88F84 /* WordTiming.swift */,
 				056929F42DD3650D004FD9DD /* HomeKitManager.swift */,
 				0570528F2AA7494500B05FD6 /* LocationController.swift */,
@@ -331,6 +334,7 @@
 				05496C6A29D956D40080C503 /* OS_One.xcdatamodeld in Sources */,
 				05744E7C29DAE5D40013FB54 /* TextToSpeech.swift in Sources */,
 				05496C8E29D958550080C503 /* HomeView.swift in Sources */,
+				CAA100000000000000000002 /* CarPlay.swift in Sources */,
 				05496C5E29D956D20080C503 /* OS_OneApp.swift in Sources */,
 				05F0AE3D29DEE1DD00E68AC6 /* ConversationView.swift in Sources */,
 			);
@@ -494,7 +498,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "OS One/OS One.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 94;
+				CURRENT_PROJECT_VERSION = 96;
 				DEVELOPMENT_ASSET_PATHS = "\"OS One/Preview Content\"";
 				DEVELOPMENT_TEAM = 4P8S9W2NYL;
 				ENABLE_PREVIEWS = YES;
@@ -502,7 +506,7 @@
 				INFOPLIST_FILE = "OS-One-Info.plist";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Enables you to turn your speech into text.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Enables you to turn your speech into text.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
@@ -511,7 +515,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.12;
+				MARKETING_VERSION = 2.13;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.sighmon.OS-One";
 				PRODUCT_NAME = "OS One";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -527,7 +531,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "OS One/OS One.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 94;
+				CURRENT_PROJECT_VERSION = 96;
 				DEVELOPMENT_ASSET_PATHS = "\"OS One/Preview Content\"";
 				DEVELOPMENT_TEAM = 4P8S9W2NYL;
 				ENABLE_PREVIEWS = YES;
@@ -535,7 +539,7 @@
 				INFOPLIST_FILE = "OS-One-Info.plist";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Enables you to turn your speech into text.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Enables you to turn your speech into text.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
@@ -544,7 +548,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.12;
+				MARKETING_VERSION = 2.13;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.sighmon.OS-One";
 				PRODUCT_NAME = "OS One";
 				SWIFT_EMIT_LOC_STRINGS = YES;

@@ -37,6 +37,8 @@ class SpeechRecognizer: ObservableObject {
     private var task: SFSpeechRecognitionTask?
     private let recognizer: SFSpeechRecognizer?
     private var updateState: ((String) -> Void)?
+    private var onError: ((String) -> Void)?
+    private let carPlay: Bool
     private var onTimeout: ((String) -> Void)?
     private var timeoutTimer: DispatchSourceTimer?
     private let recognitionQueue = DispatchQueue(label: "Speech Recognizer Queue", qos: .default)
@@ -44,7 +46,8 @@ class SpeechRecognizer: ObservableObject {
     private var isTapInstalled = false
     private var recognitionID = UUID()
     
-    init(requestPermissions: Bool = true) {
+    init(requestPermissions: Bool = true, carPlay: Bool = false) {
+        self.carPlay = carPlay
         recognizer = SFSpeechRecognizer()
         recognitionQueue.setSpecific(key: Self.recognitionQueueKey, value: ())
         
@@ -74,6 +77,10 @@ class SpeechRecognizer: ObservableObject {
         updateState = handler
     }
 
+    func setErrorHandler(_ handler: @escaping (String) -> Void) {
+        onError = handler
+    }
+
     func setOnTimeoutHandler(_ handler: @escaping (String) -> Void) {
         onTimeout = handler
     }
@@ -97,7 +104,7 @@ class SpeechRecognizer: ObservableObject {
             
             do {
                 self.resetOnRecognitionQueue(deactivateAudioSession: true)
-                let (audioEngine, request) = try Self.prepareEngine()
+                let (audioEngine, request) = try Self.prepareEngine(carPlay: self.carPlay)
                 self.audioEngine = audioEngine
                 self.request = request
                 self.isTapInstalled = true
@@ -152,18 +159,18 @@ class SpeechRecognizer: ObservableObject {
         }
     }
     
-    private static func prepareEngine() throws -> (AVAudioEngine, SFSpeechAudioBufferRecognitionRequest) {
+    private static func prepareEngine(carPlay: Bool) throws -> (AVAudioEngine, SFSpeechAudioBufferRecognitionRequest) {
         let audioEngine = AVAudioEngine()
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         
         let audioSession = AVAudioSession.sharedInstance()
-        try audioSession.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothA2DP, .allowBluetoothHFP])
+        try audioSession.setCategory(.playAndRecord, mode: carPlay ? .default : .measurement, options: carPlay ? [.allowBluetoothHFP] : [.allowBluetoothA2DP, .allowBluetoothHFP])
         try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
         let inputNode = audioEngine.inputNode
 
-        if let availableInputs = audioSession.availableInputs {
+        if !carPlay, let availableInputs = audioSession.availableInputs {
             for input in availableInputs {
                 if input.portType == .headphones || input.portType == .bluetoothA2DP || input.portType == .bluetoothHFP || input.portType == .bluetoothLE {
                     do {
@@ -210,6 +217,7 @@ class SpeechRecognizer: ObservableObject {
         let receivedError = error != nil
         
         if receivedError && !receivedFinalResult {
+            if let error { speakError(error) }
             recognitionQueue.async { [weak self] in
                 self?.resetOnRecognitionQueue(deactivateAudioSession: false)
             }
@@ -255,6 +263,7 @@ class SpeechRecognizer: ObservableObject {
         }
         Task { @MainActor [errorMessage] in
             transcript = "<< \(errorMessage) >>"
+            onError?(errorMessage)
         }
     }
 }
