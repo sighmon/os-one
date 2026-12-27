@@ -554,8 +554,20 @@ struct HomeView: View {
         }
     }
 
-    func sayText(text: String) {
+    private func sayText(text: String, isResponse: Bool = false) {
         guard !CarPlayConnection.shared.isConnected else { return }
+        // Cloud providers sanitize the original Markdown at the request boundary.
+        let spokenText = sanitizeForSpeech(text)
+        if isResponse {
+            responseText = spokenText
+            lastResponseText = spokenText
+            lastResponseAudioData = nil
+            lastResponseTimings = []
+            responseWords = spokenText.split(whereSeparator: { $0.isWhitespace })
+            responseWordIndex = 0
+            responseWordTimings = []
+            responsePlaybackTime = 0
+        }
         let token = audioGeneration
         if elevenLabs {
             useSystemSpeechHighlighting = false
@@ -567,10 +579,10 @@ struct HomeView: View {
                         DispatchQueue.main.async {
                             responseWordTimings = response.timings
                             responsePlaybackTime = 0
-                            if text == responseText {
+                            if isResponse, spokenText == responseText {
                                 lastResponseAudioData = response.audio
                                 lastResponseTimings = response.timings
-                                lastResponseText = text
+                                lastResponseText = spokenText
                             }
                         }
                         audioPlayer.playAudioFromData(data: response.audio)
@@ -593,10 +605,10 @@ struct HomeView: View {
                 do {
                     let data = try await GrokSpeechAPI.speech(text: text, voiceID: voiceID, apiKey: apiKey)
                     guard token == audioGeneration, !CarPlayConnection.shared.isConnected else { return }
-                    if text == responseText {
+                    if isResponse, spokenText == responseText {
                         lastResponseAudioData = data
                         lastResponseTimings = []
-                        lastResponseText = text
+                        lastResponseText = spokenText
                     }
                     audioPlayer.playAudioFromData(data: data)
                 } catch {
@@ -616,10 +628,10 @@ struct HomeView: View {
                         DispatchQueue.main.async {
                             responseWordTimings = []
                             responsePlaybackTime = 0
-                            if text == responseText {
+                            if isResponse, spokenText == responseText {
                                 lastResponseAudioData = data
                                 lastResponseTimings = []
-                                lastResponseText = text
+                                lastResponseText = spokenText
                             }
                         }
                         audioPlayer.playAudioFromData(data: data)
@@ -627,10 +639,9 @@ struct HomeView: View {
                             switch timingResult {
                             case .success(let timings):
                                 DispatchQueue.main.async {
+                                    guard isResponse, spokenText == responseText else { return }
                                     responseWordTimings = timings
-                                    if text == responseText {
-                                        lastResponseTimings = timings
-                                    }
+                                    lastResponseTimings = timings
                                 }
                             case .failure(let error):
                                 print("OpenAI transcription timing error: \(error.localizedDescription)")
@@ -649,13 +660,13 @@ struct HomeView: View {
             useSystemSpeechHighlighting = true
             responseWordTimings = []
             responsePlaybackTime = 0
-            if text == responseText {
+            if isResponse, spokenText == responseText {
                 lastResponseAudioData = nil
                 lastResponseTimings = []
-                lastResponseText = text
+                lastResponseText = spokenText
             }
-            speechSynthesizerManager.currentSpeechText = text
-            let speechUtterance = AVSpeechUtterance(string: sanitizeForSpeech(text))
+            speechSynthesizerManager.currentSpeechText = spokenText
+            let speechUtterance = AVSpeechUtterance(string: spokenText)
             speechUtterance.voice = AVSpeechSynthesisVoice(language: nil)
             speechUtterance.rate = AVSpeechUtteranceDefaultSpeechRate
 
@@ -681,7 +692,7 @@ struct HomeView: View {
             useSystemSpeechHighlighting = true
             responseWordTimings = []
             speechSynthesizerManager.currentSpeechText = lastResponseText
-            let speechUtterance = AVSpeechUtterance(string: sanitizeForSpeech(lastResponseText))
+            let speechUtterance = AVSpeechUtterance(string: lastResponseText)
             speechUtterance.voice = AVSpeechSynthesisVoice(language: nil)
             speechUtterance.rate = AVSpeechUtteranceDefaultSpeechRate
             speechSynthesizerManager.speechSynthesizer.speak(speechUtterance)
@@ -755,12 +766,6 @@ struct HomeView: View {
                 guard token == audioGeneration, !CarPlayConnection.shared.isConnected else { return }
                 switch result {
                 case .success(let content):
-                    responseText = content
-                    lastResponseText = content
-                    responseWords = content.split(whereSeparator: { $0.isWhitespace })
-                    responseWordIndex = 0
-                    responseWordTimings = []
-                    responsePlaybackTime = 0
                     var messageInChatHistory = false
                     for message in chatHistory.messages {
                         if message.message == content {
@@ -778,7 +783,7 @@ struct HomeView: View {
                     currentImage = nil
                     pendingTranscript = ""
                     currentState = "vocalising"
-                    sayText(text: content)
+                    sayText(text: content, isResponse: true)
                     speed = 300
                     sendButtonEnabled = true
                     deleteButtonTapped = false
