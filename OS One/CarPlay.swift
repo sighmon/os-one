@@ -12,6 +12,12 @@ final class CarPlayConnection: ObservableObject {
     @Published var isConnected = false
 }
 
+enum CarPlayTemplateNavigation {
+    static func shouldPopToRoot(templateCount: Int) -> Bool {
+        templateCount > 1
+    }
+}
+
 @MainActor
 final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplicationSceneDelegate, CPInterfaceControllerDelegate {
     private var controller: CPInterfaceController?
@@ -65,10 +71,18 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
         conversation.stop()
         let alert = CPAlertTemplate(titleVariants: [message], actions: [CPAlertAction(title: "OK", style: .default) { [weak self] _ in
             self?.controller?.dismissTemplate(animated: true) { _, _ in
-                self?.controller?.popToRootTemplate(animated: true, completion: nil)
+                self?.popToRootIfNeeded(animated: true)
             }
         }])
-        controller?.presentTemplate(alert, animated: true, completion: nil)
+        controller?.presentTemplate(alert, animated: true) { _, _ in }
+    }
+
+    /// `popToRootTemplate` fails when the root list is already showing, which is
+    /// the usual state after the setup alert. CarPlay throws that failure if the
+    /// caller omitted a completion handler.
+    private func popToRootIfNeeded(animated: Bool) {
+        guard let controller, CarPlayTemplateNavigation.shouldPopToRoot(templateCount: controller.templates.count) else { return }
+        controller.popToRootTemplate(animated: animated) { _, _ in }
     }
 
     func templateWillDisappear(_ aTemplate: CPTemplate, animated: Bool) {
@@ -83,7 +97,7 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
         conversation.stop()
         // Leaving the app never silently reopens the microphone on return.
         voiceTemplate = nil
-        controller?.popToRootTemplate(animated: false, completion: nil)
+        popToRootIfNeeded(animated: false)
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {

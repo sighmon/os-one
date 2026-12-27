@@ -29,6 +29,12 @@ final class OS_One_Tests: XCTestCase {
         XCTAssertTrue(delegate.responds(to: #selector(CPTemplateApplicationSceneDelegate.templateApplicationScene(_:didDisconnectInterfaceController:))))
     }
 
+    func testCarPlayPopsToRootOnlyWhenATemplateIsStacked() {
+        XCTAssertFalse(CarPlayTemplateNavigation.shouldPopToRoot(templateCount: 0))
+        XCTAssertFalse(CarPlayTemplateNavigation.shouldPopToRoot(templateCount: 1))
+        XCTAssertTrue(CarPlayTemplateNavigation.shouldPopToRoot(templateCount: 2))
+    }
+
     func testSpeechSanitizerRemovesMarkdownAndPreservesWords() {
         let examples: [(String, String)] = [
             ("# Hello **world**\n\n- *One*\n- ~~Two~~ and `code`", "Hello world\n\nOne\nTwo and code"),
